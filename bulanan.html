@@ -23,6 +23,11 @@
 <div><label for="fTahun">Tahun</label><select id="fTahun"><option value="">Semua Tahun</option></select></div>
 <div><label for="fBulan">Bulan</label><select id="fBulan"><option value="">Semua Bulan</option></select></div>
 <div><label for="fKec">Kecamatan</label><select id="fKec"></select></div>
+<div><label for="fKom">Komoditas</label><select id="fKom">
+<option value="ALL">Keseluruhan</option>
+<option value="PADI">Padi</option>
+<option value="JAGUNG">Jagung</option>
+</select></div>
 <div><label for="fDesa">Desa/Kelurahan</label><select id="fDesa"><option value="">Semua Desa</option></select></div>
 <div><label for="fJenis">Jenis LTT</label><select id="fJenis"><option value="">Semua Jenis</option></select></div>
 <div><label for="fAwal">Tanggal awal</label><input type="date" id="fAwal"></div>
@@ -42,6 +47,32 @@ SimonShell.ready(function(me){
   var HEAD={desa:[['no','No'],['kecamatan','Kecamatan'],['desa','Desa/Kelurahan'],['jenis','Jenis LTT'],['ltt','Luas Tambah Tanam (Ha)'],['olah','Olah Lahan (Ha)'],['panen','Luas Panen (Ha)']],
     kecamatan:[['no','No'],['kecamatan','Kecamatan'],['jenis','Jenis LTT'],['ltt','Luas Tambah Tanam (Ha)'],['olah','Olah Lahan (Ha)'],['panen','Luas Panen (Ha)']],
     minggu:[['no','No'],['kecamatan','Kecamatan'],['jenis','Jenis LTT'],['w1','Minggu 1 (Ha)'],['w2','Minggu 2 (Ha)'],['w3','Minggu 3 (Ha)'],['w4','Minggu 4 (Ha)'],['total','Total LTT (Ha)']]};
+  // Pengelompokan komoditas mengikuti Dashboard Besar.
+  // Sumber klasifikasi adalah JENIS LTT, bukan kolom KOMODITAS.
+  function kelompokKomoditas(jenis){
+    jenis=String(jenis||'')
+      .trim()
+      .toUpperCase()
+      .replace(/_/g,' ')
+      .replace(/\s+/g,' ')
+      .replace(/\s*\/\s*/g,'/');
+
+    if(
+      jenis==='REGULER' ||
+      jenis==='OPLAH' ||
+      jenis==='CSR' ||
+      jenis==='GOGO' ||
+      jenis==='TUSIP SAWIT' ||
+      jenis==='TUSIP KELAPA' ||
+      jenis==='TUSIP SAWIT/KELAPA' ||
+      jenis==='TUSIP KELAPA/SAWIT'
+    ) return 'PADI';
+
+    if(jenis==='JAGUNG'||jenis==='JAGUNG POLRI') return 'JAGUNG';
+
+    return 'UNCLASSIFIED';
+  }
+
   function init(){
     var ys={};raw.forEach(function(d){if(/^\d{4}$/.test(d.thn))ys[d.thn]=1;});
     fTahun.innerHTML=U.opt('','Semua Tahun')+Object.keys(ys).sort().reverse().map(function(y){return U.opt(y,y);}).join('');
@@ -51,10 +82,23 @@ SimonShell.ready(function(me){
     var js={};ref.jenisLtt.forEach(function(j){js[j.v]=1;});raw.forEach(function(d){if(d.jenis)js[d.jenis]=1;});
     fJenis.innerHTML=U.opt('','Semua Jenis')+Object.keys(js).sort().map(function(j){return U.opt(j,R.jenisLabel(j));}).join('');
     refreshDesa();
-    [fTahun,fBulan,fDesa,fJenis,fAwal,fAkhir].forEach(function(e){e.onchange=render;});
+    fKom.value='ALL';
+    [fTahun,fBulan,fKom,fDesa,fJenis,fAwal,fAkhir].forEach(function(e){e.onchange=render;});
     fKec.onchange=function(){refreshDesa();render();};
     q.oninput=renderTable;
-    btnReset.onclick=function(){fTahun.value='';fBulan.value='';if(!isKec)fKec.value='';refreshDesa();fDesa.value='';fJenis.value='';fAwal.value='';fAkhir.value='';q.value='';render();};
+    btnReset.onclick=function(){
+      fTahun.value='';
+      fBulan.value='';
+      fKom.value='ALL';
+      if(!isKec)fKec.value='';
+      refreshDesa();
+      fDesa.value='';
+      fJenis.value='';
+      fAwal.value='';
+      fAkhir.value='';
+      q.value='';
+      render();
+    };
     views.onclick=function(e){var v=e.target.getAttribute('data-v');if(!v)return;view=v;sort={key:'kecamatan',dir:'asc'};[].forEach.call(views.children,function(b){b.classList.toggle('on',b===e.target);});render();};
     thead.onclick=function(e){var th=e.target.closest('th[data-k]');if(!th||th.dataset.k==='no')return;var k=th.dataset.k;if(sort.key===k)sort.dir=sort.dir==='asc'?'desc':'asc';else{sort.key=k;sort.dir='asc';}renderTable();};
   }
@@ -63,9 +107,15 @@ SimonShell.ready(function(me){
     fDesa.innerHTML=U.opt('','Semua Desa')+Object.keys(s).sort().map(function(d){return U.opt(d,d);}).join('');if(s[cur])fDesa.value=cur;
   }
   function getFiltered(){
-    var tahun=fTahun.value,bulan=fBulan.value,kec=fKec.value,desa=fDesa.value,jenis=fJenis.value,awal=fAwal.value,akhir=fAkhir.value;
+    var tahun=fTahun.value,bulan=fBulan.value,kec=fKec.value,desa=fDesa.value,
+        jenis=fJenis.value,kom=fKom.value,awal=fAwal.value,akhir=fAkhir.value;
     return raw.filter(function(x){
-      if(tahun&&x.thn!==tahun)return false;if(bulan&&x.bln!==bulan)return false;if(kec&&x.kec!==kec)return false;if(desa&&x.desa!==desa)return false;if(jenis&&x.jenis!==jenis)return false;
+      if(tahun&&x.thn!==tahun)return false;
+      if(bulan&&x.bln!==bulan)return false;
+      if(kec&&x.kec!==kec)return false;
+      if(desa&&x.desa!==desa)return false;
+      if(jenis&&x.jenis!==jenis)return false;
+      if(kom!=='ALL'&&kelompokKomoditas(x.jenis)!==kom)return false;
             if((awal||akhir)&&!x.tgl)return false;
       if(awal&&x.tgl<awal)return false;
       if(akhir&&x.tgl>akhir)return false;
@@ -146,7 +196,7 @@ SimonShell.ready(function(me){
     if(view==='minggu'){foot=['','TOTAL KESELURUHAN','',t.w1,t.w2,t.w3,t.w4,t.total];num=[3,4,5,6,7];}
     else if(view==='desa'){foot=['','TOTAL KESELURUHAN','','',t.ltt,t.olah,t.panen];num=[4,5,6];}
     else{foot=['','TOTAL KESELURUHAN','',t.ltt,t.olah,t.panen];num=[3,4,5];}
-    return {title:'LAPORAN BULANAN INDUK - DINAS PERTANIAN',subtitle:'Kabupaten Indragiri Hilir | Periode: '+per+(view==='minggu'?' | Rekap Mingguan (Minggu 1-4)':''),head:head,body:body,foot:foot,numCols:num,
+    return {title:'LAPORAN BULANAN INDUK - DINAS PERTANIAN',subtitle:'Kabupaten Indragiri Hilir | Periode: '+per+(fKom.value!=='ALL'?' | Komoditas: '+fKom.value:'')+(view==='minggu'?' | Rekap Mingguan (Minggu 1-4)':''),head:head,body:body,foot:foot,numCols:num,
       file:'Lap_Bulanan_TPH-DISTAN-INHIL_'+per.replace(/\s+/g,'_')+(view==='minggu'?'_Mingguan':''),sheet:'Laporan Bulanan'};
   });
   R.boot(async function(){var d=await R.load();raw=d.rows;ref=d.ref;init();render();});
