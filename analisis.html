@@ -21,6 +21,7 @@
 <div id="state"></div>
 <div class="card"><div class="filters">
 <div><label for="fKec">Kecamatan</label><select id="fKec"></select></div>
+<div><label for="fKom">Komoditas</label><select id="fKom"><option value="ALL">Keseluruhan</option><option value="PADI">Padi</option><option value="JAGUNG">Jagung</option></select></div>
 <div><label for="fTahun">Tahun</label><select id="fTahun"><option value="">Semua</option></select></div>
 <div><label for="fBulan">Bulan</label><select id="fBulan"><option value="">Semua</option></select></div>
 <div><label for="fDari">Dari</label><input type="date" id="fDari"></div>
@@ -39,6 +40,19 @@
 SimonShell.ready(function(me){
   var R=SimonReport,U=SimonUI,raw=[],ref=null,f=[],isKec=me.role==='PETUGAS_KECAMATAN',PS=15,page=1,ds={key:'',dir:1},detRows=[];
   function status(l,p){return p<l?['Defisit','bad']:['Surplus','ok'];}  // 'Baik' pada versi lama tidak pernah tercapai; hasil identik
+
+  // Klasifikasi komoditas berdasarkan kolom JENIS LTT (d.jenis).
+  function kelompokKomoditas(jenis){
+    var v=String(jenis||'').toUpperCase().trim()
+      .replace(/_/g,' ')
+      .replace(/\s+/g,' ')
+      .replace(/\s*\/\s*/g,'/');
+    if(['REGULER','OPLAH','CSR','GOGO','TUSIP SAWIT','TUSIP KELAPA',
+        'TUSIP SAWIT/KELAPA','TUSIP KELAPA/SAWIT'].indexOf(v)!==-1)return 'PADI';
+    if(v==='JAGUNG'||v==='JAGUNG POLRI')return 'JAGUNG';
+    return 'UNCLASSIFIED';
+  }
+
   function init(){
     var kecs=isKec?[me.kecamatan]:ref.semuaKecamatan;
     fKec.innerHTML=(isKec?'':U.opt('','Semua Kecamatan'))+kecs.map(function(k){return U.opt(k,k);}).join('');if(isKec){fKec.value=me.kecamatan;fKec.disabled=true;}
@@ -47,7 +61,7 @@ raw.forEach(function(d){if(d.thn)ys[d.thn]=1;});
 ys[me.serverDate.slice(0,4)]=1;
 fTahun.innerHTML=U.opt('','Semua')+Object.keys(ys).sort().map(function(y){return U.opt(y,y);}).join('');
     fBulan.innerHTML=U.opt('','Semua')+U.BULAN.map(function(b,i){return U.opt(('0'+(i+1)).slice(-2),b);}).join('');
-    [fKec,fTahun,fBulan,fDari,fSampai].forEach(function(e){e.onchange=function(){mark('');apply();};});
+    [fKec,fKom,fTahun,fBulan,fDari,fSampai].forEach(function(e){e.onchange=function(){mark('');apply();};});
     qf.onclick=function(e){var q=e.target.getAttribute('data-q');if(q)quick(q);};
     kecSearch.oninput=renderKec;detSearch.oninput=function(){page=1;renderDet();};
     document.querySelectorAll('th[data-k]').forEach(function(th){th.onclick=function(){var k=th.dataset.k;if(ds.key===k)ds.dir*=-1;else{ds.key=k;ds.dir=1;}page=1;renderDet();};});
@@ -114,9 +128,10 @@ function quick(type){
 }
 
   function apply(){
-    var kec=fKec.value,th=fTahun.value,bl=fBulan.value,da=fDari.value,sa=fSampai.value;page=1;
+    var kec=fKec.value,kom=fKom.value,th=fTahun.value,bl=fBulan.value,da=fDari.value,sa=fSampai.value;page=1;
     f=raw.filter(function(d){
   if(kec&&d.kec!==kec)return false;
+  if(kom&&kom!=='ALL'&&kelompokKomoditas(d.jenis)!==kom)return false;
 
   var adaFilterWaktu=!!(th||bl||da||sa);
   if(adaFilterWaktu&&!d.tgl)return false;
@@ -191,7 +206,7 @@ function getDet(){
       ?'Bulan '+U.BULAN[Number(fBulan.value)-1]+(fTahun.value?' '+fTahun.value:'')
       :(fTahun.value?'Tahun '+fTahun.value:'Semua periode')
     )
-  )+(fKec.value?' | '+fKec.value:''),
+  )+(fKec.value?' | '+fKec.value:'')+(fKom.value&&fKom.value!=='ALL'?' | '+(fKom.value==='PADI'?'Padi':'Jagung'):''),
       head:['Tanggal','Kecamatan','LTT (Ha)','Panen (Ha)','Rasio (%)','Status'],body:body,foot:['','TOTAL',tl,tp,tl?tp/tl*100:0,''],numCols:[2,3,4],file:'data-ltt-panen',sheet:'LTT vs Panen',landscape:false};
   });
   R.boot(async function(){var d=await R.load();raw=d.rows;ref=d.ref;init();apply();});
